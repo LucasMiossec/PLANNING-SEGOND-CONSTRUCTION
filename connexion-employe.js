@@ -24,8 +24,8 @@ function actualiserEmployes() {
   employe.disabled=!metier.value;
 }
 try {
-  const snap=await get(ref(db)); const data=snap.val() || {};
-  employes=data.employes || {}; planning=data.planning || {};
+  const [liste, plan] = await Promise.all([get(ref(db, "employes")), get(ref(db, "planning"))]);
+  employes=liste.val() || {}; planning=plan.val() || {};
   Object.keys(employes).sort((a,b)=>a.localeCompare(b,"fr")).forEach(m=>option(metier,m,m));
   const preMetier=sessionStorage.getItem("employe_metier_selectionne") || localStorage.getItem("metier") || "";
   const preNom=sessionStorage.getItem("employe_nom_selectionne") || localStorage.getItem("employe") || "";

@@ -46,16 +46,14 @@ if (retourBtn) {
 }
 
 // === SYNC TEMPS RÉEL (Logique identique à cadres.js) ===
-// On écoute la racine de la DB pour avoir les employés mis à jour instantanément
-onValue(ref(db), (snapshot) => {
-  const data = snapshot.val() || {};
-  employesParMetier = data.employes || {};
-  planning = data.planning || {};
-  
-  // Dès que la DB change, on rafraîchit la liste des employés et le tableau
-  chargerEmployes();
-  majTable();
-});
+for (const chemin of ["employes", "planning"]) {
+  onValue(ref(db, chemin), snapshot => {
+    if (chemin === "employes") employesParMetier = snapshot.val() || {};
+    else planning = snapshot.val() || {};
+    chargerEmployes();
+    majTable();
+  });
+}
 
 // === CHARGEMENT DES EMPLOYÉS FILTRÉS ===
 function chargerEmployes() {

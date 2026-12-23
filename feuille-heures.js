@@ -1,6 +1,6 @@
 
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-app.js";
-import { getDatabase, ref, onValue, set, get } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-database.js";
+import { getDatabase, ref, onValue, set, get, push, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-database.js";
 
 // Contrôle de navigation provisoire : ne sécurise PAS la base Firebase.
 const sessionPIN = (() => {
@@ -42,21 +42,18 @@ let dateCourante = new Date();
 const jours = ["Lundi","Mardi","Mercredi","Jeudi","Vendredi","Samedi","Dimanche"];
 
 // ================= SYNC INITIALE FIREBASE =================
-onValue(ref(db), (snap) => {
-  const data = snap.val() || {};
-  
-  // Stockage du planning pour filtrer les anciens employés et chantiers
-  planningGlobal = data.planning || {};
-
-  if (data.chantiers) {
-    chantiersDisponibles = Array.isArray(data.chantiers) ? data.chantiers : Object.values(data.chantiers);
-    rafraichirSelectsChantiers();
-  }
-
-  if (data.employes) {
-    employesParMetier = data.employes;
-    chargerEmployes(); 
-  }
+onValue(ref(db, "planning"), snap => {
+  planningGlobal = snap.val() || {};
+  chargerEmployes();
+  rafraichirSelectsChantiers();
+});
+onValue(ref(db, "chantiers"), snap => {
+  chantiersDisponibles = Object.values(snap.val() || {});
+  rafraichirSelectsChantiers();
+});
+onValue(ref(db, "employes"), snap => {
+  employesParMetier = snap.val() || {};
+  chargerEmployes();
 });
 
 // ================= CHARGER EMPLOYÉS =================
@@ -95,7 +92,7 @@ function chargerEmployes() {
 
 // ================= SAUVEGARDE ET CHARGEMENT =================
 
-function sauvegarderDonnees() {
+async function sauvegarderDonnees(jour, action) {
   const emp = sessionPIN.employe;
   const lundi = getLundi(dateCourante).toISOString().split('T')[0];
   if (!emp || emp === "" || emp === "-- Employé --") return;
@@ -110,10 +107,26 @@ function sauvegarderDonnees() {
       commentaire: tr.querySelector(".comm-input")?.value || ""
     });
   });
-  set(ref(db, `feuilles_heures/${lundi}/${emp}`), lignes);
+  const date = getLundi(dateCourante);
+  date.setDate(date.getDate() + jours.indexOf(jour));
+  const iso = [date.getFullYear(), String(date.getMonth()+1).padStart(2,"0"), String(date.getDate()).padStart(2,"0")].join("-");
+  try {
+    await set(ref(db, `feuilles_heures/${lundi}/${emp}`), lignes);
+  } catch (err) {
+    console.error(err);
+    alert("La feuille d’heures n’a pas été enregistrée. Vérifiez la connexion puis réessayez.");
+    return;
+  }
+  await journaliser(db, "employe", emp, `${action} sur sa feuille d’heures pour le ${jourLong(iso)}.`);
+
 }
 
+let requeteSemaine = 0;
 async function chargerDonneesEmploye() {
+  const requete = ++requeteSemaine;
+  tbody.replaceChildren();
+  calculerTotal();
+  document.querySelectorAll(".btn-day").forEach(b => b.disabled = true);
   const emp = sessionPIN.employe;
   const lundiDate = getLundi(dateCourante);
   const lundiKey = lundiDate.toISOString().split('T')[0];
@@ -124,14 +137,27 @@ async function chargerDonneesEmploye() {
     return;
   }
 
-  const snapshot = await get(ref(db, `feuilles_heures/${lundiKey}/${emp}`));
+  let snapshot;
+  try {
+    snapshot = await get(ref(db, `feuilles_heures/${lundiKey}/${emp}`));
+  } catch (err) {
+    if (requete === requeteSemaine) alert("Chargement impossible. Vérifiez votre connexion et rechargez la page.");
+    return;
+  }
+  if (requete !== requeteSemaine) return;
+  document.querySelectorAll(".btn-day").forEach(b => b.disabled = false);
   const data = snapshot.val();
   
   tbody.innerHTML = "";
-  if (data && data.length > 0) {
-    data.forEach(ln => restaurerLigne(ln));
+  // Les anciennes feuilles contiennent aussi des lignes de week-end à zéro.
+  const lignes = (data || []).filter(ln => ln && (
+    !["Samedi", "Dimanche"].includes(ln.jour) ||
+    Number(ln.heures ?? 0) !== 0 || ln.chantier || ln.commentaire
+  ));
+  if (lignes.length > 0) {
+    lignes.forEach(ln => restaurerLigne(ln));
   } else {
-    jours.forEach((j, i) => {
+    jours.slice(0, 5).forEach((j, i) => {
       const d = new Date(lundiDate);
       d.setDate(lundiDate.getDate() + i);
       ajouterLigne(j, d);
@@ -164,14 +190,16 @@ function ajouterLigne(jourNom, dateJour, initData = null) {
   remplirChantiers(sel, initData?.chantier || "");
 
   tr.querySelectorAll("input, select").forEach(el => {
-    el.addEventListener("change", () => { calculerTotal(); sauvegarderDonnees(); });
+    el.addEventListener("change", () => { calculerTotal();
+      const champ = el.matches(".h") ? "les heures" : el.matches(".chantier") ? "le chantier" : "le commentaire";
+      sauvegarderDonnees(jourNom, "a modifié " + champ); });
   });
   
   tr.querySelector(".del").addEventListener("click", () => { 
     if(confirm("Supprimer cette ligne ?")) {
       tr.remove(); 
       calculerTotal(); 
-      sauvegarderDonnees(); 
+      sauvegarderDonnees(jourNom, "a supprimé une ligne"); 
     }
   });
   
@@ -279,7 +307,7 @@ document.querySelectorAll(".btn-day").forEach(btn => {
     const dateCible = new Date(lundi);
     dateCible.setDate(lundi.getDate() + indexJour);
     ajouterLigne(jourNom, dateCible);
-    sauvegarderDonnees();
+    sauvegarderDonnees(jourNom, "a ajouté une ligne");
   };
 });
 
@@ -347,3 +375,22 @@ document.querySelector(".filters")?.prepend(titreIdentite);
 // Initialisation
 weekInput.value = dateCourante.toISOString().split("T")[0];
 chargerDonneesEmploye();
+
+
+// À appeler après confirmation de l'écriture métier.
+async function journaliser(db, role, auteur, action) {
+  try {
+    await push(ref(db, "historique"), { role, auteur, action, horodatage: serverTimestamp() });
+  } catch (err) {
+    console.error("Historique indisponible", err);
+    alert("Modification enregistrée, mais l’ajout à l’historique a échoué. Prévenez la direction.");
+  }
+}
+
+function jourLong(date) {
+  // Les dates métier sont calendaires, indépendantes du fuseau de l'appareil.
+  const d = new Date(date + "T12:00:00Z");
+  return d.toLocaleDateString("fr-FR", {
+    weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC"
+  });
+}

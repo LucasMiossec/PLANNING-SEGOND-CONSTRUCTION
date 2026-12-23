@@ -4,7 +4,26 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Récapitulatif Direction - Admin</title>
-  <link rel="stylesheet" href="admin.css">
+  <link rel="stylesheet" href="admin.css?v=hist1">
+<style>
+.tabs {flex-wrap:wrap}
+#tab-historique[hidden], #hist-plus[hidden] {display:none!important}
+.hist-head {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+.hist-head h2 {margin:0;font-size:1.15rem}
+#hist-role,#hist-plus {background:#19253b;border:1px solid #475569;color:#f8fafc;border-radius:7px;padding:10px 14px;cursor:pointer;font:inherit}
+#hist-info {color:#bac7dc;font-size:.88rem}
+#hist-list {list-style:none;padding:0;display:grid;gap:9px}
+#hist-list li {display:grid;grid-template-columns:165px 1fr;gap:14px;align-items:center;padding:14px;border-left:4px solid currentColor;border-radius:6px;line-height:1.5;overflow-wrap:anywhere}
+#hist-list time {font-variant-numeric:tabular-nums;font-size:.88rem;color:#e2e8f0;white-space:pre-line}
+.hist-employe {color:#93c5fd;background:#102949}
+.hist-cadre {color:#fca5a5;background:#391d2b}
+@media(max-width:650px){
+  #hist-list li {grid-template-columns:83px minmax(0,1fr);padding:10px 8px;gap:8px;font-size:.9rem}
+  #hist-list time {font-size:.8rem}
+  #hist-list strong {display:block}
+}
+@media print {#tab-historique {display:none!important}}
+</style>
 </head>
 <body style="visibility:hidden">
 
@@ -33,7 +52,22 @@
       <button type="button" class="tab-btn active" data-tab="heures">📊 Heures</button>
       <button type="button" class="tab-btn" data-tab="bi">🧾 Bons d'intervention <span id="biCount"></span></button>
       <button type="button" class="tab-btn" data-tab="acces">🔐 Accès employés</button>
+      <button type="button" class="tab-btn" data-tab="historique">🕘 Historique</button>
     </nav>
+
+    <section id="tab-historique" class="tab-panel admin-card" hidden>
+      <div class="hist-head">
+        <h2>Historique des modifications</h2>
+        <select id="hist-role" aria-label="Filtrer par rôle">
+          <option value="">Tous les profils</option>
+          <option value="employe">Employés</option>
+          <option value="cadre">Cadres</option>
+        </select>
+      </div>
+      <p id="hist-info" role="status"></p>
+      <ol id="hist-list"></ol>
+      <button type="button" id="hist-plus" hidden>Afficher les entrées précédentes</button>
+    </section>
 
     <!-- ================= ONGLET HEURES ================= -->
     <div id="tab-heures" class="tab-panel">
@@ -151,7 +185,73 @@ if (await requireAccess("admin")) {
  button.style.cssText="position:fixed;right:12px;bottom:12px;z-index:9999;background:#b60000;color:white;border:0;border-radius:8px;padding:12px;cursor:pointer";
  button.addEventListener("click",logout);
  document.body.appendChild(button);
- await import("./admin.js?v=20261028-3");
+ await import("./admin.js?v=hist1");
+ // Compatibilité avec les versions d’admin.js sans historique
+ if (!document.getElementById("hist-role").onchange) {
+ const {getDatabase,ref,query,limitToLast,onValue} = await import("https://www.gstatic.com/firebasejs/11.0.1/firebase-database.js");
+ const db = getDatabase();
+
+const filtreHist = document.getElementById("hist-role");
+const listeHist = document.getElementById("hist-list");
+const infoHist = document.getElementById("hist-info");
+const suiteHist = document.getElementById("hist-plus");
+const formatHist = new Intl.DateTimeFormat("fr-FR", {
+  timeZone:"Europe/Paris", dateStyle:"short", timeStyle:"medium"
+});
+let limiteHist = 100, arreterHist, entreesHist = [];
+
+function afficherHistorique() {
+  const fragment = document.createDocumentFragment();
+  const visibles = entreesHist.filter(e => !filtreHist.value || e.role === filtreHist.value);
+  for (const e of visibles) {
+    const ligne = document.createElement("li");
+    const heure = document.createElement("time");
+    const detail = document.createElement("div");
+    const auteur = document.createElement("strong");
+    ligne.className = e.role === "cadre" ? "hist-cadre" : "hist-employe";
+    heure.dateTime = new Date(e.horodatage).toISOString();
+    heure.textContent = formatHist.format(e.horodatage).replace(/\s+(?=\d{2}:)/, "\n");
+    auteur.textContent = (e.role === "cadre" ? "Cadre · " : "Employé · ") + e.auteur;
+    detail.append(auteur, " " + e.action);
+    ligne.append(heure, detail);
+    fragment.append(ligne);
+  }
+  listeHist.replaceChildren(fragment);
+  infoHist.textContent = visibles.length
+    ? `Heure de Paris · ${visibles.length} sur ${entreesHist.length} modifications chargées`
+    : entreesHist.length ? "Aucun résultat parmi les modifications chargées." : "Aucune modification enregistrée pour le moment.";
+}
+
+function chargerHistorique() {
+  arreterHist?.();
+  infoHist.textContent = "Chargement…";
+  suiteHist.hidden = true;
+  arreterHist = onValue(query(ref(db,"historique"), limitToLast(limiteHist+1)), snap => {
+    const lignes = [];
+    snap.forEach(item => {
+      const e = item.val();
+      if (["cadre","employe"].includes(e?.role) && typeof e.action === "string" &&
+          typeof e.auteur === "string" && Number.isFinite(e.horodatage) &&
+          Number.isFinite(new Date(e.horodatage).getTime())) lignes.push(e);
+    });
+    suiteHist.hidden = snap.size <= limiteHist;
+    entreesHist = lignes.reverse().sort((a,b) => b.horodatage-a.horodatage).slice(0,limiteHist);
+    afficherHistorique();
+  }, () => {
+    listeHist.replaceChildren();
+    entreesHist = [];
+    infoHist.textContent = "Lecture impossible. Vérifiez les droits Firebase sur historique.";
+    suiteHist.hidden = true;
+  });
+}
+filtreHist.onchange = afficherHistorique;
+suiteHist.onclick = () => { limiteHist += 100; chargerHistorique(); };
+document.querySelectorAll(".tab-btn").forEach(btn => btn.addEventListener("click", () => {
+  if (btn.dataset.tab === "historique") chargerHistorique();
+  else { arreterHist?.(); arreterHist = null; }
+}));
+
+ }
 }
 </script>
 </body>

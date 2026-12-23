@@ -1,6 +1,8 @@
+import { journaliser, jourLong } from "./historique.js";
+import { auth } from "./auth-guard.js";
 // === FIREBASE (CDN v11) ===
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-app.js";
-import { getDatabase, ref, get, set, child, onValue } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-database.js";
+import { getDatabase, ref, get, set, update, child, onValue } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-database.js";
 
 // === CONFIGURATION FIREBASE ===
 const firebaseConfig = {
@@ -14,6 +16,20 @@ const firebaseConfig = {
 };
 const app = initializeApp(firebaseConfig);
 const db = getDatabase(app);
+
+async function enregistrerPlanning(changements, action) {
+  const user = auth.currentUser;
+  const nom = user?.displayName || user?.email?.split("@")[0] || "Cadre";
+  try {
+    await update(ref(db, "planning"), changements);
+  } catch (err) {
+    console.error(err);
+    alert("Impossible d’enregistrer le planning. Vérifiez votre connexion et vos droits.");
+    return false;
+  }
+  await journaliser(db, "cadre", nom, action);
+  return true;
+}
 
 // === FONCTION DATE STANDARD ===
 function formatDateLocale(date) {
@@ -170,12 +186,8 @@ supprimerEmployeBtn.addEventListener("click", async () => {
 
   const dateFin = formatDateLocale(new Date());
 
-  if (!planning.finEmploye) planning.finEmploye = {};
-  if (!planning.finEmploye[metier]) planning.finEmploye[metier] = {};
-
-  planning.finEmploye[metier][nom] = dateFin;
-
-  await set(ref(db, "planning"), planning);
+  if (!await enregistrerPlanning({[`finEmploye/${metier}/${nom}`]: dateFin},
+    `a retiré ${nom} du planning à partir du ${jourLong(dateFin)}.`)) return;
 
   chargerEmployesPourMetier();
   alert(`ℹ️ ${nom} ne s'affichera plus après le ${dateFin}`);
@@ -209,16 +221,8 @@ supprimerChantierBtn.addEventListener("click", async () => {
 
   const dateFin = formatDateLocale(new Date());
 
-  if (!planning.finChantier) planning.finChantier = {};
-  planning.finChantier[cleFirebase(nom)] = dateFin;
-
-  try {
-    await set(ref(db, "planning"), planning);
-  } catch (err) {
-    console.error(err);
-    delete planning.finChantier[cleFirebase(nom)];
-    return alert("❌ Impossible de retirer le chantier : " + err.message);
-  }
+  if (!await enregistrerPlanning({[`finChantier/${cleFirebase(nom)}`]: dateFin},
+    `a retiré le chantier « ${nom} » à partir du ${jourLong(dateFin)}.`)) return;
 
   chargerChantiers();
   alert(`ℹ️ Le chantier "${nom}" ne sera plus proposé après le ${dateFin}`);
@@ -227,7 +231,7 @@ supprimerChantierBtn.addEventListener("click", async () => {
 
 // === AJOUT AFFECTATION (MULTI) ===
 document.getElementById("ajouter").addEventListener("click", async () => {
-  const date = formatDateLocale(dateInput.value);
+  const date = dateInput.value;
   const metier = metierInput.value;
   const employe = employeSelect.value;
   const chantier = chantierSelect.value;
@@ -235,84 +239,54 @@ document.getElementById("ajouter").addEventListener("click", async () => {
   if (!date || !metier || !employe || !chantier)
     return alert("Remplis tous les champs !");
 
-  if (!planning[date]) planning[date] = {};
-  if (!planning[date][metier]) planning[date][metier] = {};
-  if (!Array.isArray(planning[date][metier][employe]))
-    planning[date][metier][employe] = [];
+  const actuel = planning[date]?.[metier]?.[employe];
+  const liste = Array.isArray(actuel) ? actuel : [];
+  if (liste.includes(chantier)) return;
+  if (!await enregistrerPlanning({[`${date}/${metier}/${employe}`]: [...liste, chantier]},
+    `a affecté ${employe} au chantier « ${chantier} » le ${jourLong(date)}.`)) return;
 
-  if (!planning[date][metier][employe].includes(chantier))
-    planning[date][metier][employe].push(chantier);
-
-  await set(ref(db, "planning"), planning);
   majDateEtTableau();
 });
 
 // === SUPPRIMER CHANTIER POUR 1 JOUR ===
 supprimerChantierJourBtn.addEventListener("click", async () => {
-  const date = formatDateLocale(dateInput.value);
+  const date = dateInput.value;
   const metier = metierInput.value;
   const employe = employeSelect.value;
   const chantier = chantierSelect.value;
 
   const ch = planning[date]?.[metier]?.[employe];
-  if (!ch) return alert("Aucune affectation !");
-  
-  if (Array.isArray(ch)) {
-    planning[date][metier][employe] = ch.filter(x => x !== chantier);
-    if (planning[date][metier][employe].length === 0)
-      delete planning[date][metier][employe];
-  }
+  if (!Array.isArray(ch) || !ch.includes(chantier)) return alert("Aucune affectation !");
+  const reste = ch.filter(x => x !== chantier);
+  if (!await enregistrerPlanning({[`${date}/${metier}/${employe}`]: reste.length ? reste : null},
+    `a retiré ${employe} du chantier « ${chantier} » le ${jourLong(date)}.`)) return;
 
-  await set(ref(db, "planning"), planning);
   alert("🗑️ Chantier retiré !");
   majDateEtTableau();
 });
 
-// === CONGE ===
-ajouterCongeBtn.addEventListener("click", async () => {
-  const date = formatDateLocale(dateInput.value);
+// Une seule entrée par période, sans consigner le motif médical.
+async function absence(statut) {
+  const date = dateInput.value;
   const metier = metierInput.value;
   const employe = employeSelect.value;
-
-  const nb = parseInt(prompt("🗓️ Nombre de jours ?", "1"));
-  if (!nb) return;
-
+  if (!date || !metier || !employe) return alert("Sélectionne une date, un métier et un employé.");
+  const nb = Number(prompt("Nombre de jours ?", "1"));
+  if (!Number.isSafeInteger(nb) || nb < 1) return;
+  const changements = {};
+  const d = new Date(date + "T12:00:00");
   for (let i = 0; i < nb; i++) {
-    const d = new Date(date);
-    d.setDate(d.getDate() + i);
     const j = formatDateLocale(d);
-
-    if (!planning[j]) planning[j] = {};
-    if (!planning[j][metier]) planning[j][metier] = {};
-    planning[j][metier][employe] = "CONGÉ 🌴";
+    if (planning[j]?.[metier]?.[employe] !== statut) changements[`${j}/${metier}/${employe}`] = statut;
+    d.setDate(d.getDate()+1);
   }
-
-  await set(ref(db, "planning"), planning);
-  majDateEtTableau();
-});
-
-// === MALADIE ===
-ajouterMaladieBtn.addEventListener("click", async () => {
-  const date = formatDateLocale(dateInput.value);
-  const metier = metierInput.value;
-  const employe = employeSelect.value;
-
-  const nb = parseInt(prompt("🩹 Jours maladie ?", "1"));
-  if (!nb) return;
-
-  for (let i = 0; i < nb; i++) {
-    const d = new Date(date);
-    d.setDate(d.getDate() + i);
-    const j = formatDateLocale(d);
-
-    if (!planning[j]) planning[j] = {};
-    if (!planning[j][metier]) planning[j][metier] = {};
-    planning[j][metier][employe] = "ARRÊT 🚑";
-  }
-
-  await set(ref(db, "planning"), planning);
-  majDateEtTableau();
-});
+  if (!Object.keys(changements).length) return;
+  d.setDate(d.getDate()-1);
+  const periode = nb === 1 ? "le " + jourLong(date) : `du ${jourLong(date)} au ${jourLong(formatDateLocale(d))}`;
+  await enregistrerPlanning(changements, `a enregistré une absence pour ${employe} ${periode}.`);
+}
+ajouterCongeBtn.addEventListener("click", () => absence("CONGÉ 🌴"));
+ajouterMaladieBtn.addEventListener("click", () => absence("ARRÊT 🚑"));
 
 // === COPIER LA VEILLE POUR UN CORPS D'ÉTAT SPECIFIQUE (NOUVELLE FONCTIONNALITÉ) ===
 copierVeilleBtn.addEventListener("click", async () => {
@@ -342,14 +316,10 @@ copierVeilleBtn.addEventListener("click", async () => {
   const confirmation = confirm(`📋 Voulez-vous copier le planning du ${veilleIso} vers le ${cibleIso} pour le corps d'état "${metier.toUpperCase()}" ?`);
   if (!confirmation) return;
 
-  // Préparer la date cible dans la base locale si elle n'existe pas
-  if (!planning[cibleIso]) planning[cibleIso] = {};
-  
-  // Cloner les données de la veille vers le jour cible (remplace le planning de ce métier pour le jour cible)
-  planning[cibleIso][metier] = JSON.parse(JSON.stringify(planningVeilleMetier));
+  if (JSON.stringify(planning[cibleIso]?.[metier]) === JSON.stringify(planningVeilleMetier)) return;
+  if (!await enregistrerPlanning({[`${cibleIso}/${metier}`]: planningVeilleMetier},
+    `a copié le planning ${metier} du ${jourLong(veilleIso)} vers le ${jourLong(cibleIso)}.`)) return;
 
-  // Enregistrer sur Firebase
-  await set(ref(db, "planning"), planning);
   alert(`✅ Planning du corps d'état "${metier.toUpperCase()}" copié avec succès !`);
   majDateEtTableau();
 });
@@ -450,10 +420,8 @@ document.getElementById("exportPDF").addEventListener("click", () => {
 
 // === FIREBASE SYNC ===
 onValue(ref(db, "planning"), s => {
-  if (s.exists()) {
-    planning = s.val();
-    majDateEtTableau();
-  }
+  planning = s.val() || {};
+  majDateEtTableau();
 });
 
 // === INIT ===
