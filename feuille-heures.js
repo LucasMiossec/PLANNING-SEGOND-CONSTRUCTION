@@ -1,30 +1,18 @@
 
-import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-app.js";
-import { getDatabase, ref, onValue, set, get, push, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-database.js";
+import { ref, onValue, set, get, push, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-database.js";
+import { db, sessionActive, estRefuse } from "./session-employe.js";
 
-// Contrôle de navigation provisoire : ne sécurise PAS la base Firebase.
-const sessionPIN = (() => {
-  try { return JSON.parse(sessionStorage.getItem("segond_pin_session") || "null"); }
-  catch { return null; }
-})();
-if (!sessionPIN?.metier || !sessionPIN?.employe) {
+// La session est ouverte par les règles Firebase après vérification du PIN.
+const sessionPIN = await sessionActive();
+if (!sessionPIN) {
   window.location.replace("connexion-employe.html");
   throw new Error("Connexion employé requise");
 }
 
-// ================= FIREBASE =================
-const firebaseConfig = {
-  apiKey: "AIzaSyCe0hFb2nlkye4oEpZiHn3dK1GjEbdEpmE",
-  authDomain: "planning-segond.firebaseapp.com",
-  databaseURL: "https://planning-segond-default-rtdb.europe-west1.firebasedatabase.app",
-  projectId: "planning-segond",
-  storageBucket: "planning-segond.appspot.com",
-  messagingSenderId: "951519078075",
-  appId: "1:951519078075:web:1152d3023ed737b8afab9e"
-};
-
-const app = initializeApp(firebaseConfig);
-const db = getDatabase(app);
+// Échappe le texte saisi avant de l'insérer dans du HTML
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
 
 // ================= DOM =================
 const tbody = document.getElementById("tbody");
@@ -114,6 +102,12 @@ async function sauvegarderDonnees(jour, action) {
     await set(ref(db, `feuilles_heures/${lundi}/${emp}`), lignes);
   } catch (err) {
     console.error(err);
+    if (estRefuse(err)) {
+      alert("Votre session a expiré : la dernière modification n’est pas enregistrée. Reconnectez-vous avec votre code PIN.");
+      sessionStorage.removeItem("segond_pin_session");
+      window.location.replace("connexion-employe.html");
+      return;
+    }
     alert("La feuille d’heures n’a pas été enregistrée. Vérifiez la connexion puis réessayez.");
     return;
   }
@@ -176,12 +170,12 @@ function ajouterLigne(jourNom, dateJour, initData = null) {
 
   tr.innerHTML = `
     <td class="jour-label">
-      <strong>${jourNom}</strong><br>
-      <small class="date-cell">${dateStr}</small>
+      <strong>${esc(jourNom)}</strong><br>
+      <small class="date-cell">${esc(dateStr)}</small>
     </td>
     <td data-label="Chantier :"><select class="chantier"></select></td>
-    <td data-label="Heures :"><input type="number" class="h" value="${initData?.heures || 0}" step="0.5" inputmode="decimal"></td>
-    <td data-label="Note :"><input type="text" class="comm-input" placeholder="..." value="${initData?.commentaire || ""}"></td>
+    <td data-label="Heures :"><input type="number" class="h" value="${esc(initData?.heures || 0)}" step="0.5" inputmode="decimal"></td>
+    <td data-label="Note :"><input type="text" class="comm-input" maxlength="1000" placeholder="..." value="${esc(initData?.commentaire || "")}"></td>
     <td><button class="del">❌</button></td>
   `;
   
@@ -328,10 +322,10 @@ document.getElementById("btn-pdf").onclick = () => {
     if(heures !== "0" || (chantier !== "" && chantier !== "-- Chantier --")) {
         tableHTML += `
           <tr>
-            <td style="border:1px solid #000; padding:8px;">${jour.replace('\n', '<br>')}</td>
-            <td style="border:1px solid #000; padding:8px;">${chantier}</td>
-            <td style="border:1px solid #000; padding:8px; text-align:center;"><b>${heures}</b></td>
-            <td style="border:1px solid #000; padding:8px; font-size:11px;">${obs}</td>
+            <td style="border:1px solid #000; padding:8px;">${esc(jour).replace('\n', '<br>')}</td>
+            <td style="border:1px solid #000; padding:8px;">${esc(chantier)}</td>
+            <td style="border:1px solid #000; padding:8px; text-align:center;"><b>${esc(heures)}</b></td>
+            <td style="border:1px solid #000; padding:8px; font-size:11px;">${esc(obs)}</td>
           </tr>
         `;
     }
@@ -343,7 +337,7 @@ document.getElementById("btn-pdf").onclick = () => {
         <h1 style="color:#b60000; margin:0;">SEGOND CONSTRUCTION</h1>
         <h2 style="margin:5px 0;">FEUILLE D'HEURES HEBDOMADAIRE</h2>
       </div>
-      <p><b>EMPLOYÉ :</b> ${employe.toUpperCase()} | <b>SEMAINE DU :</b> ${dateLundi}</p>
+      <p><b>EMPLOYÉ :</b> ${esc(employe.toUpperCase())} | <b>SEMAINE DU :</b> ${dateLundi}</p>
       <table style="width:100%; border-collapse:collapse; margin-top:10px;">
         <thead>
           <tr style="background:#b60000; color:#fff;">

@@ -1,8 +1,12 @@
-import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-app.js";
-import { getDatabase, ref, get } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-database.js";
-import { firebaseConfig } from "./auth-config.js";
-const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
-const db = getDatabase(app);
+import { ref, get } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-database.js";
+import { db, connecterAvecPin } from "./session-employe.js";
+// Page à ouvrir après la connexion : bon d'intervention ou feuille d'heures.
+const suite = new URLSearchParams(location.search).get("suite") === "bi" ? "bon-intervention.html" : "feuille-heures.html";
+const REFUS = {
+  "incorrect": "Code PIN incorrect.",
+  "bloque": "Trop d'essais. Réessaie dans une heure ou demande à la direction de te débloquer.",
+  "non-configure": "Connexion refusée : code PIN non configuré. Contacte la direction."
+};
 const metier = document.getElementById("metier");
 const employe = document.getElementById("employe");
 const code = document.getElementById("code");
@@ -40,10 +44,9 @@ form.addEventListener("submit",async e=>{
   if(!metier.value || !employe.value || !/^\d{4}$/.test(code.value)) {message.textContent="Sélectionne ton métier, ton prénom et un PIN à 4 chiffres.";return;}
   bouton.disabled=true; message.textContent="Vérification...";
   try {
-    const s=await get(ref(db,`codes_pin_employes/${metier.value}/${employe.value}/pin`));
-    if(!s.exists() || String(s.val())!==code.value) {message.textContent="Code PIN incorrect ou non configuré.";return;}
-    sessionStorage.setItem("segond_pin_session",JSON.stringify({metier:metier.value,employe:employe.value}));
-    window.location.replace("feuille-heures.html");
+    const resultat=await connecterAvecPin(metier.value,employe.value,code.value);
+    if(resultat!=="ok") {message.textContent=REFUS[resultat];return;}
+    window.location.replace(suite);
   } catch(err) {message.textContent="Erreur de connexion : "+err.message;}
   finally {bouton.disabled=false;}
 });

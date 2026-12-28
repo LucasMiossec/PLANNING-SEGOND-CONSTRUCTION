@@ -156,7 +156,7 @@
     <section id="tab-acces" class="tab-panel" hidden>
       <div class="admin-card">
         <h2>🔐 Accès employés</h2>
-        <p class="access-note">Saisis ou génère un PIN à 4 chiffres puis clique sur « Enregistrer ». Attention : avec les règles Firebase actuelles, les PIN restent lisibles publiquement.</p>
+        <p class="access-note">Saisis ou génère un PIN à 4 chiffres puis clique sur « Enregistrer ». Seule la direction peut voir les PIN. Après 10 essais ratés, le salarié est bloqué une heure : réenregistrer son PIN le débloque.</p>
         <label for="access-search">Rechercher un salarié</label>
         <input id="access-search" type="search" placeholder="Nom ou métier" autocomplete="off">
         <div id="access-list" class="access-list" aria-live="polite">Chargement des salariés…</div>
@@ -185,7 +185,7 @@ if (await requireAccess("admin")) {
  button.style.cssText="position:fixed;right:12px;bottom:12px;z-index:9999;background:#b60000;color:white;border:0;border-radius:8px;padding:12px;cursor:pointer";
  button.addEventListener("click",logout);
  document.body.appendChild(button);
- await import("./admin.js?v=hist1");
+ await import("./admin.js?v=secu1");
  // Compatibilité avec les versions d’admin.js sans historique
  if (!document.getElementById("hist-role").onchange) {
  const {getDatabase,ref,query,limitToLast,onValue} = await import("https://www.gstatic.com/firebasejs/11.0.1/firebase-database.js");

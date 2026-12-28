@@ -1,24 +1,15 @@
-// === FIREBASE (CDN v11) ===
-import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-app.js";
-import { getDatabase, ref, onValue, runTransaction } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-database.js";
+import { ref, onValue, update } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-database.js";
+import { db, sessionActive, estRefuse } from "./session-employe.js";
 
-const firebaseConfig = {
-  apiKey: "AIzaSyCe0hFb2nlkye4oEpZiHn3dK1GjEbdEpmE",
-  authDomain: "planning-segond.firebaseapp.com",
-  databaseURL: "https://planning-segond-default-rtdb.europe-west1.firebasedatabase.app",
-  projectId: "planning-segond",
-  storageBucket: "planning-segond.appspot.com",
-  messagingSenderId: "951519078075",
-  appId: "1:951519078075:web:1152d3023ed737b8afab9e"
-};
-
-const app = initializeApp(firebaseConfig);
-const db = getDatabase(app);
+const PAGE_PIN = "connexion-employe.html?suite=bi";
+if (!(await sessionActive())) {
+  window.location.replace(PAGE_PIN);
+  throw new Error("Connexion employé requise");
+}
 
 // Structure en base :
-//   bons_intervention/compteur            -> dernier numéro attribué (nombre)
-//   bons_intervention/items/0001, 0002... -> les BI enregistrés
-const compteurRef = ref(db, "bons_intervention/compteur");
+//   bons_intervention/items/0001, 0002...   -> les BI enregistrés (lisibles par la direction seulement)
+//   bons_intervention/numeros/0001, 0002... -> les numéros déjà pris, sans aucune donnée client
 
 // === DOM ===
 const $ = (id) => document.getElementById(id);
@@ -43,21 +34,23 @@ const CHAMPS = {
 };
 
 const DRAFT_KEY = "bi_brouillon";
+Object.keys(CHAMPS).forEach(k => { if ("maxLength" in $(k)) $(k).maxLength = 3000; });
 
 // === NAVIGATION ===
 $("retour").addEventListener("click", () => (window.location.href = "employes.html"));
 $("btnFermer").addEventListener("click", () => (window.location.href = "employes.html"));
 
 // === PREMIER NUMÉRO DISPONIBLE ===
-const itemsRef = ref(db, "bons_intervention/items");
+const numerosRef = ref(db, "bons_intervention/numeros");
 const pad4 = n => String(n).padStart(4, "0");
 let numerosOccupes = new Set();
+const numerosRefuses = new Set(); // déjà pris mais absents de la liste
 function premierLibre(occupes) {
   let n = 1;
-  while (occupes.has(pad4(n))) n++;
+  while (occupes.has(pad4(n)) || numerosRefuses.has(pad4(n))) n++;
   return pad4(n);
 }
-onValue(itemsRef, snap => {
+onValue(numerosRef, snap => {
   numerosOccupes = new Set(Object.keys(snap.val() || {}));
   prochainNumero.textContent = premierLibre(numerosOccupes);
 });
@@ -211,15 +204,28 @@ form.addEventListener("submit", async (e) => {
     };
     Object.keys(CHAMPS).forEach(k => bi[k] = $(k).value.trim());
 
-    // Attribution et enregistrement atomiques pour éviter les doublons.
+    // Le BI et son numéro sont écrits ensemble. Les règles Firebase refusent un numéro
+    // déjà pris : on passe alors au suivant, donc jamais de doublon.
     let numeroAttribue = null;
-    const res = await runTransaction(itemsRef, current => {
-      const items = current || {};
-      const numero = premierLibre(new Set(Object.keys(items)));
-      numeroAttribue = numero;
-      return { ...items, [numero]: { ...bi, numero } };
-    }, { applyLocally: false });
-    if (!res.committed || !numeroAttribue) throw new Error("Enregistrement non validé");
+    for (let essai = 0; essai < 300 && !numeroAttribue; essai++) {
+      const numero = premierLibre(numerosOccupes);
+      try {
+        await update(ref(db, "bons_intervention"), {
+          [`items/${numero}`]: { ...bi, numero },
+          [`numeros/${numero}`]: true
+        });
+        numeroAttribue = numero;
+      } catch (err) {
+        if (!estRefuse(err)) throw err;
+        if (!(await sessionActive())) {
+          alert("Ta session a expiré. Le brouillon est conservé (sauf les signatures) : reconnecte-toi avec ton code PIN.");
+          window.location.replace(PAGE_PIN);
+          return;
+        }
+        numerosRefuses.add(numero);
+      }
+    }
+    if (!numeroAttribue) throw new Error("Enregistrement non validé");
 
     try { localStorage.removeItem(DRAFT_KEY); } catch (e2) {}
     $("succesNum").textContent = "BI n° " + numeroAttribue;

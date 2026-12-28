@@ -1,5 +1,5 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-app.js";
-import { getDatabase, ref, onValue, remove, set } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-database.js";
+import { getDatabase, ref, onValue, update } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-database.js";
 
 // ================= CONFIGURATION FIREBASE =================
 const firebaseConfig = {
@@ -33,6 +33,8 @@ let planningGlobal = {};
 let feuillesHeuresGlobal = {}; 
 let bonsInterventionGlobal = {};
 let codesPinEmployes = {};
+let sessionsEmployes = {};
+let derniersAcces = "";
 
 // ================= OUTILS DATE =================
 function getLundi(date) {
@@ -126,6 +128,8 @@ onValue(ref(db), (snap) => {
   feuillesHeuresGlobal = data.feuilles_heures || {};
   bonsInterventionGlobal = data.bons_intervention?.items || {};
   codesPinEmployes = data.codes_pin_employes || {};
+  sessionsEmployes = data.sessions || {};
+  synchroniserNumerosBI(data.bons_intervention);
 
   // Actualisation du tableau des heures
   chargerDonneesSemaine();
@@ -136,9 +140,27 @@ onValue(ref(db), (snap) => {
   // Actualisation des bons d'intervention
   afficherBI();
 
-  // 🔐 CORRECTION : affichage des salariés dans Accès employés
-  afficherAccesEmployes();
+  // 🔐 Accès employés : redessiné seulement si les salariés ou les PIN changent,
+  // sinon chaque connexion d'un salarié effacerait le PIN en cours de saisie.
+  const acces = JSON.stringify([employesParMetier, planningGlobal.finEmploye, codesPinEmployes]);
+  if (acces !== derniersAcces) {
+    derniersAcces = acces;
+    afficherAccesEmployes();
+  }
 });
+
+// Tient à jour la liste des numéros de BI pris, seule partie des BI visible par les employés.
+function synchroniserNumerosBI(bi) {
+  const items = bi?.items || {};
+  const numeros = bi?.numeros || {};
+  const maj = {};
+  Object.keys(items).forEach(n => { if (items[n] && !numeros[n]) maj[n] = true; });
+  Object.keys(numeros).forEach(n => { if (!items[n]) maj[n] = null; });
+  if (Object.keys(maj).length) {
+    update(ref(db, "bons_intervention/numeros"), maj)
+      .catch(err => console.error("Numéros de BI non synchronisés", err));
+  }
+}
 
 async function chargerDonneesSemaine() {
   const lundiDate = getLundi(dateCourante);
@@ -277,7 +299,7 @@ function chargerRecapMensuelAdmin() {
 
     bodyHTML += `
       <tr class="row-metier" style="background:#b60000; color:#fff; font-weight:bold;">
-        <td class="td-metier" colspan="${totalCols}" style="padding:5px 8px; border:1px solid #991b1b; text-transform:uppercase; text-align:left; font-size:11px;">${metier}</td>
+        <td class="td-metier" colspan="${totalCols}" style="padding:5px 8px; border:1px solid #991b1b; text-transform:uppercase; text-align:left; font-size:11px;">${escHTML(metier)}</td>
       </tr>
     `;
 
@@ -285,7 +307,7 @@ function chargerRecapMensuelAdmin() {
       const empName = extractEmpName(empItem);
       if (!empName) return;
 
-      let empRowHTML = `<td class="td-emp" style="border:1px solid #334155; padding:4px 8px; font-weight:bold; background:#0f172a; color:#f8fafc; position:sticky; left:0; z-index:2;">${empName}</td>`;
+      let empRowHTML = `<td class="td-emp" style="border:1px solid #334155; padding:4px 8px; font-weight:bold; background:#0f172a; color:#f8fafc; position:sticky; left:0; z-index:2;">${escHTML(empName)}</td>`;
       let totalMoisEmp = 0;
 
       semainesBlocs.forEach(sem => {
@@ -405,7 +427,7 @@ function genererDashboard(feuillesHeures, lundiKey) {
 
       tableRowsHTML += `
         <tr>
-          <td class="emp-name"><b>${name}</b>${detailsAbsence}</td>
+          <td class="emp-name"><b>${escHTML(name)}</b>${detailsAbsence}</td>
           <td class="text-center"><b>${totalH} h</b></td>
           <td class="text-center"><span class="status-badge ${statusClass}">${statusText}</span></td>
         </tr>
@@ -413,7 +435,7 @@ function genererDashboard(feuillesHeures, lundiKey) {
     });
 
     groupDiv.innerHTML = `
-      <div class="metier-header">${metier.toUpperCase()}</div>
+      <div class="metier-header">${escHTML(metier.toUpperCase())}</div>
       <table class="dashboard-table">
         <thead>
           <tr>
@@ -470,10 +492,10 @@ function genererDetails(feuillesHeures, lundiKey) {
         totalH += h;
         rowsHTML += `
           <tr>
-            <td><b>${ln.jour || ""}</b> <small>(${ln.date || ""})</small></td>
-            <td>${ln.chantier || "-"}</td>
-            <td class="text-center"><b>${ln.heures || 0} h</b></td>
-            <td>${ln.commentaire || ""}</td>
+            <td><b>${escHTML(ln.jour || "")}</b> <small>(${escHTML(ln.date || "")})</small></td>
+            <td>${escHTML(ln.chantier || "-")}</td>
+            <td class="text-center"><b>${escHTML(ln.heures || 0)} h</b></td>
+            <td>${escHTML(ln.commentaire || "")}</td>
           </tr>
         `;
       }
@@ -493,7 +515,7 @@ function genererDetails(feuillesHeures, lundiKey) {
 
       card.innerHTML = `
         <div class="card-header">
-          <h3>👤 ${emp}</h3>
+          <h3>👤 ${escHTML(emp)}</h3>
           <span class="total-badge">Total Travaillé : ${totalH} H${absText}</span>
         </div>
         <table class="detail-table">
@@ -753,8 +775,7 @@ if (biListe) {
     if (btnDelete) {
       const numero = btnDelete.dataset.num;
       if (confirm(`Êtes-vous sûr de vouloir supprimer définitivement le Bon d'intervention n° ${numero} ?`)) {
-        const biRef = ref(db, `bons_intervention/items/${numero}`);
-        remove(biRef)
+        update(ref(db, "bons_intervention"), { [`items/${numero}`]: null, [`numeros/${numero}`]: null })
           .then(() => {
             // La mise à jour s'effectue automatiquement grâce au onValue global
           })
@@ -933,9 +954,15 @@ function afficherAccesEmployes() {
       }
       preparer.disabled = true;
       try {
-        await set(ref(db, `codes_pin_employes/${salarie.metier}/${salarie.nom}`), {
-          pin: input.value
-        });
+        // Nouveau PIN : on débloque le salarié et on ferme ses sessions ouvertes avec l'ancien.
+        const maj = {
+          [`codes_pin_employes/${salarie.metier}/${salarie.nom}`]: { pin: input.value },
+          [`tentatives/${salarie.metier}/${salarie.nom}`]: null
+        };
+        for (const [uid, s] of Object.entries(sessionsEmployes)) {
+          if (s?.metier === salarie.metier && s?.employe === salarie.nom) maj[`sessions/${uid}`] = null;
+        }
+        await update(ref(db), maj);
         alert(`PIN enregistré pour ${salarie.nom}.`);
       } catch (err) {
         alert("Erreur Firebase : " + err.message);
