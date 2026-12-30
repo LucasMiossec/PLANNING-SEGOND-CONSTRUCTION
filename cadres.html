@@ -4,54 +4,72 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Planning - Cadres</title>
-  <link rel="stylesheet" href="cadres.css">
-<link rel="stylesheet" href="theme.css?v=4"><script src="theme.js?v=4"></script></head>
+  <link rel="stylesheet" href="cadres.css?v=3"><link rel="stylesheet" href="menu.css?v=1">
+<link rel="stylesheet" href="theme.css?v=4"><script src="theme.js?v=6"></script></head>
 <body style="visibility:hidden">
-  <div class="top-bar">
-    <button id="retour">⬅ Retour</button>
-    <h1>📅 Planning des cadres</h1>
-    <button id="btn-admin-link" style="background: #b60000; margin-left: auto;">📊 Console Admin</button>
-  </div>
+  <header class="top-nav menu">
+    <span class="menu-logo" role="img" aria-label="Segond Construction"></span>
+    <button type="button" id="menu-rond" aria-controls="menu-liste" aria-expanded="false"><span></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+    <div id="menu-liste"><div class="menu-dedans">
+      <nav class="tabs" aria-label="Pages">
+        <button type="button" class="tab-btn active" aria-current="page">✅ Planning</button>
+        <button type="button" class="tab-btn" id="btn-admin-link">📊 Console Admin</button>
+      </nav>
+      <div class="menu-bas"><button type="button" id="retour" class="btn-back">⬅ Retour</button></div>
+    </div></div>
+  </header>
+
+  <main class="container">
+  <h1 class="titre-page">Planning des cadres</h1>
 
   <div class="form">
-    <label>Date :</label>
-    <input type="date" id="date">
-
-    <label>Corps d'état :</label>
-    <select id="metier">
-      <option value="electricite">Électricité</option>
-      <option value="plomberie">Plomberie</option>
-      <option value="menuiserie">Menuiserie</option>
-      <option value="peinture">Peinture</option>
-      <option value="maconnerie">Maçonnerie</option>
-    </select>
-    <button id="copierVeille" class="btn-copier">📋 Copier la veille</button>
-
-    <label>Employé :</label>
-    <select id="employe">
-      <option value="">-- Sélectionner un employé --</option>
-    </select>
-    <div class="ajout-chantier">
-      <input type="text" id="nouvelEmploye" placeholder="Ajouter un employé">
-      <button id="ajouterEmploye">➕</button>
-      <button id="supprimerEmploye">🗑️</button>
+    <div class="champ">
+      <label for="date">Date</label>
+      <input type="date" id="date">
     </div>
 
-    <label>Chantier :</label>
-    <select id="chantier">
-      <option value="">-- Sélectionner un chantier --</option>
-    </select>
-    <div class="ajout-chantier">
-      <input type="text" id="nouveauChantier" placeholder="Ajouter un chantier">
-      <button id="ajouterChantier">➕</button>
-      <button id="supprimerChantier">🗑️</button>
+    <div class="champ">
+      <label for="metier">Corps d'état</label>
+      <select id="metier">
+        <option value="electricite">Électricité</option>
+        <option value="plomberie">Plomberie</option>
+        <option value="menuiserie">Menuiserie</option>
+        <option value="peinture">Peinture</option>
+        <option value="maconnerie">Maçonnerie</option>
+      </select>
+      <button id="copierVeille" class="btn-copier">📋 Copier la veille</button>
     </div>
 
-    <button id="ajouter">✅ Ajouter au planning</button>
-    <button id="supprimerChantierJour" class="btn-supp">🗑️ Supprimer chantier</button>
-    <button id="ajouterConge" class="btn-conge">🌴 Ajouter un congé</button>
-    <button id="ajouterMaladie" class="btn-maladie">🚑 Ajouter un arrêt maladie</button>
+    <div class="champ">
+      <label for="employe">Employé</label>
+      <select id="employe">
+        <option value="">-- Sélectionner un employé --</option>
+      </select>
+      <div class="ajout-chantier">
+        <input type="text" id="nouvelEmploye" placeholder="Ajouter un employé" aria-label="Nom du nouvel employé">
+        <button id="ajouterEmploye" title="Ajouter cet employé à la liste" aria-label="Ajouter cet employé à la liste">➕</button>
+        <button id="supprimerEmploye" title="Retirer l'employé sélectionné" aria-label="Retirer l'employé sélectionné">🗑️</button>
+      </div>
+    </div>
 
+    <div class="champ">
+      <label for="chantier">Chantier</label>
+      <select id="chantier">
+        <option value="">-- Sélectionner un chantier --</option>
+      </select>
+      <div class="ajout-chantier">
+        <input type="text" id="nouveauChantier" placeholder="Ajouter un chantier" aria-label="Nom du nouveau chantier">
+        <button id="ajouterChantier" title="Ajouter ce chantier à la liste" aria-label="Ajouter ce chantier à la liste">➕</button>
+        <button id="supprimerChantier" title="Retirer le chantier sélectionné" aria-label="Retirer le chantier sélectionné">🗑️</button>
+      </div>
+    </div>
+
+    <div class="actions-planning">
+      <button id="ajouter">✅ Ajouter au planning</button>
+      <button id="supprimerChantierJour" class="btn-supp">🗑️ Supprimer chantier</button>
+      <button id="ajouterConge" class="btn-conge">🌴 Ajouter un congé</button>
+      <button id="ajouterMaladie" class="btn-maladie">🚑 Ajouter un arrêt maladie</button>
+    </div>
   </div>
 
   <div class="planning-container">
@@ -63,6 +81,7 @@
     </h3>
     <div id="planningTable"></div>
   </div>
+  </main>
 
   <script type="module">
 import { requireAccess, logout } from "./auth-guard.js";

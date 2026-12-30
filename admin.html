@@ -4,12 +4,12 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Récapitulatif Direction - Admin</title>
-  <link rel="stylesheet" href="admin.css?v=menu11">
+  <link rel="stylesheet" href="admin.css?v=menu12"><link rel="stylesheet" href="menu.css?v=1">
 <style>
 .tabs {flex-wrap:wrap}
 @media print {#tab-historique {display:none!important}}
 </style>
-<link rel="stylesheet" href="theme.css?v=4"><script src="theme.js?v=4"></script></head>
+<link rel="stylesheet" href="theme.css?v=4"><script src="theme.js?v=6"></script></head>
 <body style="visibility:hidden">
 
   <!-- NAVBAR TOP -->
@@ -237,7 +237,7 @@ if (await requireAccess("admin")) {
  button.style.cssText="position:fixed;right:12px;bottom:12px;z-index:9999;background:#b60000;color:white;border:0;border-radius:8px;padding:12px;cursor:pointer";
  button.addEventListener("click",logout);
  document.body.appendChild(button);
- await import("./admin.js?v=menu11");
+ await import("./admin.js?v=menu12");
  await import("./historique-admin.js?v=1");
 }
 </script>

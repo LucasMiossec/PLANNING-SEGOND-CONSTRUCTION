@@ -494,3 +494,61 @@ select option{background:#141b25;color:#fff}
     outline-offset: 2px !important;
   }
 }
+
+/* ============================================================
+   MÊME STYLE QUE L'ADMIN (le menu et le fond sont dans menu.css)
+   ============================================================ */
+@media screen {
+html:root:root[data-theme] body {display:flow-root!important;padding:0!important;text-align:left}
+html:root:root[data-theme] .top-nav.menu .tabs .tab-btn#btn-admin-link {font-size:16px!important;padding:0 15px!important;border:0!important;background:transparent!important;color:var(--gris)!important}
+html:root:root[data-theme] .top-nav.menu .tabs .tab-btn#btn-admin-link:hover {background:var(--weT)!important;color:var(--txt)!important}
+html:root:root[data-theme] .top-nav.menu #retour {color:var(--gris)!important;border:0!important;background:transparent!important}
+html:root:root[data-theme] .top-nav.menu #retour:hover {color:var(--txt)!important;background:var(--weT)!important}
+html:root:root[data-theme] .container {width:auto!important;max-width:1640px!important;margin:25px auto!important;padding:0 15px!important}
+html:root:root[data-theme] .titre-page {margin:4px 2px 18px!important;font-size:clamp(22px,2.6vw,30px)!important;font-weight:600!important;letter-spacing:-.025em!important;text-align:left!important}
+html:root:root[data-theme] .form,html:root:root[data-theme] .planning-container {width:100%!important;max-width:none!important;margin:0 0 18px!important;padding:20px!important;border-radius:22px!important}
+html:root:root[data-theme] .form {display:grid!important;grid-template-columns:.8fr 1fr 1.25fr 1.25fr;gap:20px 18px!important;align-items:start}
+html:root:root[data-theme] .champ {display:grid;gap:10px;min-width:0}
+html:root:root[data-theme] .champ label {margin:0!important}
+html:root:root[data-theme] .container :is(input,select) {width:100%;border-radius:14px!important}
+html:root:root[data-theme] .container button,html:root:root[data-theme] .container #ajouter,html:root:root[data-theme] .container #supprimerChantierJour,html:root:root[data-theme] .container #ajouterConge,html:root:root[data-theme] .container #ajouterMaladie {border-radius:24px!important}
+html:root:root[data-theme] .ajout-chantier button {flex:0 0 46px;width:46px!important;min-width:46px!important;height:46px!important;padding:0!important}
+html:root:root[data-theme] .actions-planning {grid-column:1/-1;display:flex;flex-wrap:wrap;gap:10px;padding-top:18px;border-top:1px solid var(--bord)}
+html:root:root[data-theme] .actions-planning button {min-height:48px!important;padding:0 20px!important}
+html:root:root[data-theme] .actions-planning #ajouter {padding:0 28px!important}
+html:root:root[data-theme] .planning-container h3 {display:flex!important;align-items:center;justify-content:flex-start;gap:8px;margin:0 0 14px!important;font-size:19px!important;font-weight:600!important;text-align:left}
+html:root:root[data-theme] #dateAffichee {margin-right:8px}
+html:root:root[data-theme] #dateAffichee::first-letter {text-transform:uppercase}
+html:root:root[data-theme] .navJour {width:44px!important;min-width:44px!important;height:44px!important;margin:0!important;padding:0!important}
+html:root:root[data-theme] #exportPDF {margin-left:auto!important;padding:0 20px!important}
+html:root:root[data-theme] #planningTable table {width:100%!important;min-width:900px;border-spacing:6px!important;margin:-6px 0;background:transparent!important}
+html:root:root[data-theme] #planningTable {width:auto!important;max-width:none!important;margin:0 -6px;overflow-y:hidden}
+html:root:root[data-theme] #planningTable tr,html:root:root[data-theme] #planningTable tbody tr:hover {background:transparent!important}
+html:root:root[data-theme] #planningTable th,html:root:root[data-theme] #planningTable th:first-child,html:root:root[data-theme] #planningTable th:last-child {background:#B60000!important;color:#fff!important;border-radius:12px!important;font-size:14px!important;font-weight:600!important;letter-spacing:.02em!important}
+html:root:root[data-theme] #planningTable td {border:0!important;border-radius:14px!important;height:62px;font-size:15.5px;line-height:1.4;transition:background-color .2s}
+html:root:root[data-theme] #planningTable td strong {font-weight:600}
+html:root:root[data-theme] #planningTable td:not(:empty):not(.checked) {background:var(--weT)!important;box-shadow:inset 0 0 0 1px var(--bord)!important;color:var(--txt)!important}
+html:root:root[data-theme=nuit] :is(.form,.planning-container) {background:rgba(17,15,18,.8)!important}
+html:root:root[data-theme=jour] :is(.form,.planning-container) {background:#fff!important;border:1px solid #D9D9DD!important;box-shadow:0 1px 2px rgba(20,20,24,.05),0 8px 24px rgba(20,20,24,.05)!important}
+}
+@media screen and (max-width:1250px) {
+  html:root:root[data-theme] .form {grid-template-columns:1fr 1fr}
+}
+@media screen and (max-width:760px) {
+  html:root:root[data-theme] .form {grid-template-columns:minmax(0,1fr);padding:16px!important}
+  html:root:root[data-theme] .planning-container {padding:16px!important}
+  html:root:root[data-theme] .actions-planning {flex-direction:column}
+  html:root:root[data-theme] .actions-planning button {width:100%}
+  html:root:root[data-theme] .planning-container h3 {flex-wrap:wrap!important;justify-content:flex-start!important}
+  html:root:root[data-theme] #exportPDF {margin-left:0!important;flex:1 1 auto}
+  html:root:root[data-theme] #planningTable table {width:900px!important}
+}
+@media screen and (prefers-reduced-motion:no-preference) {
+  .titre-page,.form,.planning-container {animation:cadresEntree .45s cubic-bezier(.22,1,.36,1) both}
+  .form {animation-delay:.05s}
+  .planning-container {animation-delay:.1s}
+}
+@media screen {
+  html:root.ouverture .container>* {animation-delay:2.15s!important}
+}
+@keyframes cadresEntree {from {opacity:0;transform:translateY(12px)}}

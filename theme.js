@@ -6,14 +6,16 @@
   racine.dataset.theme = lire(localStorage, CLE) === "jour" ? "jour" : "nuit";
   const page = location.pathname.split("/").pop().replace(/\.html$/, "") || "index";
   if (["index", "connexion", "connexion-employe"].includes(page)) racine.classList.add("anime");
-  // Animation du logo : seulement après un clic sur « Console Admin » dans la page cadres.
+  // Animation du logo : après la connexion pour la page cadres, après un clic sur « Console Admin » pour l'admin.
   const LANCE = "segond_lance", oublier = () => { try { sessionStorage.removeItem(LANCE); } catch {} };
-  if (["index", "cadres"].includes(page)) oublier();
-  const lance = page === "admin" && !calme && lire(sessionStorage, LANCE);
+  const attendu = { admin: "1", cadres: "cadres" }[page], demande = lire(sessionStorage, LANCE);
+  if (page === "connexion" && demande !== "1") ecrire(sessionStorage, LANCE, "cadres");
+  const lance = !!attendu && !calme && demande === attendu;
+  if (page === "index" || (attendu && !lance)) oublier();
   if (lance) racine.classList.add("rideau");
   // Menu de l'admin déroulé dès le départ sur grand écran, puis comme l'utilisateur l'a laissé.
   const deroule = () => innerWidth >= 900 && (lire(localStorage, "segond_menu") || (innerWidth >= 1200 ? "ouvert" : "replie")) === "ouvert";
-  if (page === "admin" && deroule()) racine.classList.add("menu-ouvert");
+  if (["admin", "cadres"].includes(page) && deroule()) racine.classList.add("menu-ouvert");
   function ouvrir() {
     const r = document.querySelector(".menu-logo").getBoundingClientRect();
     racine.style.setProperty("--lx", r.left + r.width / 2 + "px"); racine.style.setProperty("--ly", r.top + r.height / 2 + "px");
