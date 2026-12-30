@@ -4,33 +4,28 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Récapitulatif Direction - Admin</title>
-  <link rel="stylesheet" href="admin.css?v=hist1">
+  <link rel="stylesheet" href="admin.css?v=menu11">
 <style>
 .tabs {flex-wrap:wrap}
-#tab-historique[hidden], #hist-plus[hidden] {display:none!important}
-.hist-head {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
-.hist-head h2 {margin:0;font-size:1.15rem}
-#hist-role,#hist-plus {background:#19253b;border:1px solid #475569;color:#f8fafc;border-radius:7px;padding:10px 14px;cursor:pointer;font:inherit}
-#hist-info {color:#bac7dc;font-size:.88rem}
-#hist-list {list-style:none;padding:0;display:grid;gap:9px}
-#hist-list li {display:grid;grid-template-columns:165px 1fr;gap:14px;align-items:center;padding:14px;border-left:4px solid currentColor;border-radius:6px;line-height:1.5;overflow-wrap:anywhere}
-#hist-list time {font-variant-numeric:tabular-nums;font-size:.88rem;color:#e2e8f0;white-space:pre-line}
-.hist-employe {color:#93c5fd;background:#102949}
-.hist-cadre {color:#fca5a5;background:#391d2b}
-@media(max-width:650px){
-  #hist-list li {grid-template-columns:83px minmax(0,1fr);padding:10px 8px;gap:8px;font-size:.9rem}
-  #hist-list time {font-size:.8rem}
-  #hist-list strong {display:block}
-}
 @media print {#tab-historique {display:none!important}}
 </style>
-<link rel="stylesheet" href="theme.css?v=1"><script src="theme.js?v=1"></script></head>
+<link rel="stylesheet" href="theme.css?v=4"><script src="theme.js?v=4"></script></head>
 <body style="visibility:hidden">
 
   <!-- NAVBAR TOP -->
-  <header class="top-nav">
-    <a href="cadres.html" class="btn-back">← Retour</a>
-    <h1>📊 Récapitulatif Direction</h1>
+  <header class="top-nav menu">
+    <span class="menu-logo" role="img" aria-label="Segond Construction"></span>
+    <button type="button" id="menu-rond" aria-controls="menu-liste" aria-expanded="false"><span></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+    <div id="menu-liste"><div class="menu-dedans">
+        <nav class="tabs" aria-label="Pages de l'admin">
+          <button type="button" class="tab-btn active" data-tab="heures">📊 Heures</button>
+          <button type="button" class="tab-btn" data-tab="chantiers">👷 Chantiers</button>
+          <button type="button" class="tab-btn" data-tab="bi">🧾 Bons d'intervention <span id="biCount"></span></button>
+          <button type="button" class="tab-btn" data-tab="acces">🔐 Accès employés</button>
+          <button type="button" class="tab-btn" data-tab="historique">🕘 Historique</button>
+        </nav>
+        <div class="menu-bas"><a href="cadres.html" class="btn-back">← Retour</a></div>
+    </div></div>
   </header>
 
   <div class="container">
@@ -47,26 +42,23 @@
       </div>
     </div>
 
-    <!-- ONGLETS -->
-    <nav class="tabs">
-      <button type="button" class="tab-btn active" data-tab="heures">📊 Heures</button>
-      <button type="button" class="tab-btn" data-tab="bi">🧾 Bons d'intervention <span id="biCount"></span></button>
-      <button type="button" class="tab-btn" data-tab="acces">🔐 Accès employés</button>
-      <button type="button" class="tab-btn" data-tab="historique">🕘 Historique</button>
-    </nav>
+    <h1 class="titre-admin">Heures</h1>
 
-    <section id="tab-historique" class="tab-panel admin-card" hidden>
-      <div class="hist-head">
-        <h2>Historique des modifications</h2>
-        <select id="hist-role" aria-label="Filtrer par rôle">
-          <option value="">Tous les profils</option>
-          <option value="employe">Employés</option>
-          <option value="cadre">Cadres</option>
-        </select>
+    <section id="tab-historique" class="tab-panel" hidden>
+      <div class="admin-card">
+
+        <div class="ch-outils">
+          <div class="ch-segment" role="group" aria-label="Afficher">
+            <button type="button" data-hist-role="" class="active" aria-pressed="true">Tous</button>
+            <button type="button" data-hist-role="employe" aria-pressed="false">Employés</button>
+            <button type="button" data-hist-role="cadre" aria-pressed="false">Cadres</button>
+          </div>
+          <input type="search" id="hist-recherche" placeholder="Rechercher…" aria-label="Rechercher dans l'historique" autocomplete="off">
+        </div>
+        <p id="hist-info" class="ad-compte" role="status"></p>
+        <ol id="hist-list"></ol>
+        <button type="button" id="hist-plus" hidden>Afficher les entrées précédentes</button>
       </div>
-      <p id="hist-info" role="status"></p>
-      <ol id="hist-list"></ol>
-      <button type="button" id="hist-plus" hidden>Afficher les entrées précédentes</button>
     </section>
 
     <!-- ================= ONGLET HEURES ================= -->
@@ -78,7 +70,7 @@
           <h2>📅 Récapitulatif Mensuel des Heures</h2>
           <div class="month-nav-group">
             <button id="prevMonthBtn" class="btn-month-nav">◀ Mois Précédent</button>
-            <span id="currentMonthLabel">OCTOBRE 2026</span>
+            <button type="button" id="currentMonthLabel" class="mois-choix" title="Choisir un mois">OCTOBRE 2026</button>
             <button id="nextMonthBtn" class="btn-month-nav">Mois Suivant ▶</button>
           </div>
         </div>
@@ -139,26 +131,86 @@
 
     </div>
 
+    <!-- ================= ONGLET CHANTIERS ================= -->
+    <section id="tab-chantiers" class="tab-panel" hidden>
+      <div class="ch-stats">
+        <div class="ch-stat rouge"><span>Heures du mois</span><strong id="ch-total-mois">0 h</strong><small id="ch-compare"></small></div>
+        <button type="button" class="ch-stat" data-ch-aller="encours,tout"><span>Chantiers en cours</span><strong id="ch-nombre">0</strong><small id="ch-termines"></small></button>
+        <button type="button" class="ch-stat" data-ch-aller="tous,tout"><span>Chantiers au total</span><strong id="ch-tous">0</strong><small id="ch-tous-info"></small></button>
+        <button type="button" class="ch-stat" data-ch-aller="encours,af"><span>Affaires en cours (AF)</span><strong id="ch-af">0</strong><small id="ch-af-info"></small></button>
+        <button type="button" class="ch-stat" data-ch-aller="encours,int"><span>Interventions en cours</span><strong id="ch-int">0</strong><small id="ch-int-info"></small></button>
+        <button type="button" class="ch-stat" id="ch-record"><span>Le plus d'heures sur un chantier</span><strong id="ch-premier">0</strong><small id="ch-premier-nom"></small></button>
+      </div>
+      <div class="admin-card">
+        <div class="ch-tete">
+          <div><h2>Heures par semaine</h2><p class="ch-legende"><span><i class="r"></i>Tous les chantiers</span><span><i></i><span id="ch-suivi"></span></span></p></div>
+          <div class="ch-segment" role="group" aria-label="Période du graphique">
+            <button type="button" data-ch-periode="26">6 mois</button>
+            <button type="button" data-ch-periode="13">3 mois</button>
+            <button type="button" data-ch-periode="5">1 mois</button>
+          </div>
+        </div>
+        <div id="ch-graphe"></div>
+      </div>
+      <div class="admin-card" id="ch-carte">
+        <div class="ch-tete">
+          <h2>Heures par chantier</h2>
+          <div class="month-nav-group">
+            <button type="button" id="ch-prec" class="btn-month-nav" aria-label="Mois précédent">◀</button>
+            <button type="button" id="ch-label-mois" class="mois-choix" title="Choisir un mois"></button>
+            <button type="button" id="ch-suiv" class="btn-month-nav" aria-label="Mois suivant">▶</button>
+          </div>
+        </div>
+        <div class="ch-outils">
+          <div class="ch-segment" role="group" aria-label="Chantiers affichés">
+            <button type="button" data-ch-filtre="encours">En cours</button>
+            <button type="button" data-ch-filtre="termines">Terminés</button>
+            <button type="button" data-ch-filtre="tous">Tous</button>
+          </div>
+          <div class="ch-segment" role="group" aria-label="Type de chantier">
+            <button type="button" data-ch-type="tout">Tout</button>
+            <button type="button" data-ch-type="af">Affaires</button>
+            <button type="button" data-ch-type="int">Interventions</button>
+          </div>
+          <input type="search" id="ch-recherche" placeholder="Rechercher…" aria-label="Rechercher un chantier" autocomplete="off">
+          <select id="ch-tri" aria-label="Trier les chantiers">
+            <option value="total">Le plus d'heures au total</option>
+            <option value="mois">Le plus d'heures ce mois</option>
+            <option value="nom">Par nom</option>
+          </select>
+        </div>
+        <div class="ch-infos"><p id="ch-compte" role="status"></p><p class="ch-legende"><span><i class="r"></i><span id="ch-leg-mois"></span></span><span><i></i>Autres mois</span></p></div>
+        <div class="ch-colonnes" aria-hidden="true"><span>Chantier</span><span>Heures</span><span id="ch-col-mois"></span><span>Total</span><span></span></div>
+        <div id="ch-liste"></div>
+      </div>
+    </section>
+
     <!-- ================= ONGLET BONS D'INTERVENTION ================= -->
     <div id="tab-bi" class="tab-panel" hidden>
       <div class="admin-card">
-        <div class="monthly-header-bar">
-          <h2>🧾 Bons d'intervention enregistrés</h2>
-          <input type="search" id="bi-search" class="bi-search" placeholder="Rechercher (n°, client, adresse, intervenant…)">
+
+        <div class="ch-outils">
+          <input type="search" id="bi-search" placeholder="Client, adresse, numéro…" aria-label="Rechercher un bon d'intervention" autocomplete="off">
         </div>
-        <div class="table-scroll-container">
-          <table id="bi-liste" class="bi-table"></table>
-        </div>
+        <p id="bi-compte" class="ad-compte" role="status"></p>
+        <div id="bi-liste"></div>
       </div>
     </div>
 
     <!-- ONGLET ACCÈS EMPLOYÉS -->
     <section id="tab-acces" class="tab-panel" hidden>
       <div class="admin-card">
-        <h2>🔐 Accès employés</h2>
-        <p class="access-note">Saisis ou génère un PIN à 4 chiffres puis clique sur « Enregistrer ». Seule la direction peut voir les PIN. Après 10 essais ratés, le salarié est bloqué une heure : réenregistrer son PIN le débloque.</p>
-        <label for="access-search">Rechercher un salarié</label>
-        <input id="access-search" type="search" placeholder="Nom ou métier" autocomplete="off">
+
+        <p class="access-note">Saisis ou génère un PIN à 4 chiffres, puis clique sur « Enregistrer ». Seule la direction peut voir les PIN. Après 10 essais ratés, le salarié est bloqué une heure : réenregistrer son PIN le débloque.</p>
+        <div class="ch-outils">
+          <div class="ch-segment" role="group" aria-label="Afficher les salariés">
+            <button type="button" data-pin="tous" class="active" aria-pressed="true">Tous</button>
+            <button type="button" data-pin="avec" aria-pressed="false">Avec PIN</button>
+            <button type="button" data-pin="sans" aria-pressed="false">Sans PIN</button>
+          </div>
+          <input id="access-search" type="search" placeholder="Nom ou métier" aria-label="Rechercher un salarié" autocomplete="off">
+        </div>
+        <p id="access-compte" class="ad-compte" role="status"></p>
         <div id="access-list" class="access-list" aria-live="polite">Chargement des salariés…</div>
       </div>
     </section>
@@ -185,73 +237,8 @@ if (await requireAccess("admin")) {
  button.style.cssText="position:fixed;right:12px;bottom:12px;z-index:9999;background:#b60000;color:white;border:0;border-radius:8px;padding:12px;cursor:pointer";
  button.addEventListener("click",logout);
  document.body.appendChild(button);
- await import("./admin.js?v=secu1");
- // Compatibilité avec les versions d’admin.js sans historique
- if (!document.getElementById("hist-role").onchange) {
- const {getDatabase,ref,query,limitToLast,onValue} = await import("https://www.gstatic.com/firebasejs/11.0.1/firebase-database.js");
- const db = getDatabase();
-
-const filtreHist = document.getElementById("hist-role");
-const listeHist = document.getElementById("hist-list");
-const infoHist = document.getElementById("hist-info");
-const suiteHist = document.getElementById("hist-plus");
-const formatHist = new Intl.DateTimeFormat("fr-FR", {
-  timeZone:"Europe/Paris", dateStyle:"short", timeStyle:"medium"
-});
-let limiteHist = 100, arreterHist, entreesHist = [];
-
-function afficherHistorique() {
-  const fragment = document.createDocumentFragment();
-  const visibles = entreesHist.filter(e => !filtreHist.value || e.role === filtreHist.value);
-  for (const e of visibles) {
-    const ligne = document.createElement("li");
-    const heure = document.createElement("time");
-    const detail = document.createElement("div");
-    const auteur = document.createElement("strong");
-    ligne.className = e.role === "cadre" ? "hist-cadre" : "hist-employe";
-    heure.dateTime = new Date(e.horodatage).toISOString();
-    heure.textContent = formatHist.format(e.horodatage).replace(/\s+(?=\d{2}:)/, "\n");
-    auteur.textContent = (e.role === "cadre" ? "Cadre · " : "Employé · ") + e.auteur;
-    detail.append(auteur, " " + e.action);
-    ligne.append(heure, detail);
-    fragment.append(ligne);
-  }
-  listeHist.replaceChildren(fragment);
-  infoHist.textContent = visibles.length
-    ? `Heure de Paris · ${visibles.length} sur ${entreesHist.length} modifications chargées`
-    : entreesHist.length ? "Aucun résultat parmi les modifications chargées." : "Aucune modification enregistrée pour le moment.";
-}
-
-function chargerHistorique() {
-  arreterHist?.();
-  infoHist.textContent = "Chargement…";
-  suiteHist.hidden = true;
-  arreterHist = onValue(query(ref(db,"historique"), limitToLast(limiteHist+1)), snap => {
-    const lignes = [];
-    snap.forEach(item => {
-      const e = item.val();
-      if (["cadre","employe"].includes(e?.role) && typeof e.action === "string" &&
-          typeof e.auteur === "string" && Number.isFinite(e.horodatage) &&
-          Number.isFinite(new Date(e.horodatage).getTime())) lignes.push(e);
-    });
-    suiteHist.hidden = snap.size <= limiteHist;
-    entreesHist = lignes.reverse().sort((a,b) => b.horodatage-a.horodatage).slice(0,limiteHist);
-    afficherHistorique();
-  }, () => {
-    listeHist.replaceChildren();
-    entreesHist = [];
-    infoHist.textContent = "Lecture impossible. Vérifiez les droits Firebase sur historique.";
-    suiteHist.hidden = true;
-  });
-}
-filtreHist.onchange = afficherHistorique;
-suiteHist.onclick = () => { limiteHist += 100; chargerHistorique(); };
-document.querySelectorAll(".tab-btn").forEach(btn => btn.addEventListener("click", () => {
-  if (btn.dataset.tab === "historique") chargerHistorique();
-  else { arreterHist?.(); arreterHist = null; }
-}));
-
- }
+ await import("./admin.js?v=menu11");
+ await import("./historique-admin.js?v=1");
 }
 </script>
 </body>

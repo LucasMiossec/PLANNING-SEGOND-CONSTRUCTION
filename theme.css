@@ -170,15 +170,16 @@ html:root.anime body .connexion-card .infos{background:var(--verrei)!important;b
 html:root.anime body .panel #error,html:root.anime body .connexion-card .message{color:var(--verrer)!important}
 html:root.anime body .connexion-container{min-height:calc(100vh - 20px);min-height:calc(100dvh - 20px)}
 @media (max-width:480px){html:root.anime body .panel,html:root.anime body .connexion-card{padding:32px 22px!important}}
-/* ouverture : le logo avance vers l'écran, puis l'accueil arrive */
-html:root.ouverture body{overflow:hidden}
-html:root.ouverture::before{content:"";position:fixed;inset:0;z-index:99998;background:var(--fond);pointer-events:none;animation:voileOuv 1.9s ease-in both}
-html:root.ouverture::after{content:"";position:fixed;left:50%;top:50%;width:min(300px,64vw);height:110px;margin:-55px 0 0 calc(min(300px,64vw) / -2);z-index:99999;background:var(--logo) center/contain no-repeat;pointer-events:none;will-change:transform;animation:logoOuv 1.9s both}
-html:root.ouverture main.container{animation:accueilOuv 1.15s 1s cubic-bezier(.16,1,.3,1) both!important}
+/* ouverture de l'admin : le logo apparaît, file à sa place dans le menu, puis un cercle s'ouvre et dévoile la page */
+html:root .rideau,html:root.ouverture{background:radial-gradient(60% 70% at 50% 50%,#4A0A10 0%,#1B0709 45%,#0A0A0B 100%)!important;height:100%;overflow:hidden}
+html:root.ouverture body{overflow:hidden;display:flow-root;min-height:100vh;animation:cercleOuv 1.3s 1.75s cubic-bezier(.65,0,.25,1) both!important}
+html:root.ouverture::before{content:"";position:fixed;left:50%;top:calc(50% + 74px);width:min(190px,44vw);height:2px;margin-left:calc(min(190px,44vw) / -2);border-radius:2px;background:linear-gradient(90deg,#C4121D,#fff);transform-origin:left;pointer-events:none;animation:traitOuv 1.5s .25s cubic-bezier(.5,0,.2,1) both}
+html:root.ouverture::after{content:"";position:fixed;z-index:99999;left:0;top:0;width:min(320px,68vw);height:118px;background:url("logo-clair.png") center/contain no-repeat;pointer-events:none;will-change:transform;animation:logoOuv 2.35s both}
+html:root.ouverture .tab-panel:not([hidden])>*{animation-delay:2.15s!important}
 html:root.bascule *{transition:background-color .35s,color .35s,border-color .35s!important}
 }
 @keyframes fondSegond{0%,100%{background-position:0 50%}50%{background-position:100% 50%}}
-@keyframes voileOuv{0%,55%{opacity:1}85%,100%{opacity:0}}
-@keyframes logoOuv{0%{opacity:0;transform:scale(.7);animation-timing-function:cubic-bezier(.2,.8,.2,1)}30%,46%{opacity:1;transform:scale(1);animation-timing-function:cubic-bezier(.7,0,.9,.4)}80%,100%{opacity:0;transform:scale(9)}}
-@keyframes accueilOuv{from{opacity:0;transform:scale(.6)}}
+@keyframes traitOuv{0%{opacity:0;transform:scaleX(0)}15%{opacity:1}80%{opacity:1;transform:scaleX(1)}100%{opacity:0;transform:scaleX(1)}}
+@keyframes cercleOuv{from{clip-path:circle(0 at var(--lx) var(--ly))}to{clip-path:circle(150vmax at var(--lx) var(--ly))}}
+@keyframes logoOuv{0%{opacity:0;transform:translate(calc(50vw - 50%),calc(50vh - 50%)) scale(.82);animation-timing-function:cubic-bezier(.2,.8,.2,1)}26%,62%{opacity:1;transform:translate(calc(50vw - 50%),calc(50vh - 50%)) scale(1);animation-timing-function:cubic-bezier(.7,0,.2,1)}86%{opacity:1;transform:translate(calc(var(--lx) - 50%),calc(var(--ly) - 50%)) scale(var(--ls))}100%{opacity:0;transform:translate(calc(var(--lx) - 50%),calc(var(--ly) - 50%)) scale(var(--ls))}}
 @media (prefers-reduced-motion:reduce){html:root *,html:root *::before,html:root *::after{transition:none!important}html:root.anime body{animation:none!important}}

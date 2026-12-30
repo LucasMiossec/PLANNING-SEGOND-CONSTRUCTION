@@ -174,6 +174,13 @@ ajouterEmployeBtn.addEventListener("click", async () => {
   if (employesParMetier[metier].includes(nom)) return alert("Déjà existant !");
   employesParMetier[metier].push(nom);
   await set(ref(db, `employes/${metier}`), employesParMetier[metier]);
+  // Date d'arrivée : dans l'admin, il n'apparaît pas dans les mois d'avant (même principe que finEmploye).
+  // Firebase refuse certains caractères dans une clé : dans ce cas, l'admin se sert de son premier jour planifié.
+  if (!/[.$#\[\]\/]/.test(nom)) {
+    const dateDebut = formatDateLocale(new Date());
+    await enregistrerPlanning({[`debutEmploye/${metier}/${nom}`]: dateDebut},
+      `a ajouté ${nom} au planning à partir du ${jourLong(dateDebut)}.`);
+  }
   nouvelEmployeInput.value = "";
   chargerEmployesPourMetier();
 });

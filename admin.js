@@ -1,5 +1,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-app.js";
 import { getDatabase, ref, onValue, update } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-database.js";
+import { majChantiers } from "./chantiers.js?v=8";
+import { choixMois } from "./choix-mois.js?v=1";
 
 // ================= CONFIGURATION FIREBASE =================
 const firebaseConfig = {
@@ -126,6 +128,7 @@ onValue(ref(db), (snap) => {
   employesParMetier = data.employes || {};
   planningGlobal = data.planning || {};
   feuillesHeuresGlobal = data.feuilles_heures || {};
+  calculerPremiersJours();
   bonsInterventionGlobal = data.bons_intervention?.items || {};
   codesPinEmployes = data.codes_pin_employes || {};
   sessionsEmployes = data.sessions || {};
@@ -136,6 +139,9 @@ onValue(ref(db), (snap) => {
 
   // Actualisation du récapitulatif mensuel
   chargerRecapMensuelAdmin();
+
+  // Actualisation des heures par chantier (une erreur ici ne bloque pas le reste)
+  try { majChantiers(data); } catch (err) { console.error("Onglet Chantiers", err); }
 
   // Actualisation des bons d'intervention
   afficherBI();
@@ -160,6 +166,56 @@ function synchroniserNumerosBI(bi) {
     update(ref(db, "bons_intervention/numeros"), maj)
       .catch(err => console.error("Numéros de BI non synchronisés", err));
   }
+}
+
+// ================= ARRIVÉE ET DÉPART DES SALARIÉS =================
+// Un salarié s'affiche à partir de son arrivée, et jusqu'à sa date de fin s'il est retiré.
+// Arrivée = date notée à l'ajout dans la page cadres, ou premier jour planifié ou rempli s'il est plus ancien.
+let premiersJours = {};
+
+function calculerPremiersJours() {
+  premiersJours = { noms: {}, metiers: {} };
+  const noter = (table, cle, jour) => { if (!table[cle] || jour < table[cle]) table[cle] = jour; };
+  const norme = s => String(s).trim().toLowerCase();
+
+  Object.entries(planningGlobal).forEach(([jour, contenu]) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(jour) || !contenu || typeof contenu !== "object") return;
+    Object.entries(contenu).forEach(([cle, v]) => {
+      if (v && typeof v === "object") Object.entries(v).forEach(([nom, x]) => { if (x) noter(premiersJours.metiers, `${cle}/${norme(nom)}`, jour); });
+      if (v) noter(premiersJours.noms, norme(cle), jour); // anciennes données rangées sans métier
+    });
+  });
+
+  Object.entries(feuillesHeuresGlobal).forEach(([semaine, feuilles]) => {
+    const [a, m, j] = semaine.split("-").map(Number);
+    if (!a || !m || !j) return;
+    const lundi = new Date(a, m - 1, j);
+    if (lundi.getDay() === 0) lundi.setDate(lundi.getDate() + 1);
+    Object.entries(feuilles || {}).forEach(([nom, f]) => {
+      const jours = Object.keys(heuresParJour(Array.isArray(f) ? f : Object.values(f || {}), lundi)).sort();
+      if (jours[0]) noter(premiersJours.noms, norme(nom), jours[0]);
+    });
+  });
+}
+
+// Dimanche de la semaine affichée (la clé peut être le dimanche d'avant ou le lundi, d'où les 7 jours)
+function finDeSemaine(cle) {
+  const [a, m, j] = cle.split("-").map(Number);
+  return formatDateLocal(new Date(a, m - 1, j + 6 + (new Date(a, m - 1, j).getDay() === 0 ? 1 : 0)));
+}
+
+function estPresent(metier, nom, cleEmploye, debut, fin) {
+  const dateFin = planningGlobal.finEmploye?.[metier]?.[nom] || planningGlobal.finEmploye?.[nom];
+  if (dateFin && dateFin < debut) return false;
+  const norme = s => String(s).trim().toLowerCase();
+  const arrivee = [
+    planningGlobal.debutEmploye?.[metier]?.[nom],
+    premiersJours.metiers[`${metier}/${norme(nom)}`],
+    premiersJours.noms[norme(nom)],
+    premiersJours.noms[norme(cleEmploye)]
+  ].filter(d => typeof d === "string").sort()[0];
+  // Ni date d'ajout ni activité : on l'affiche à partir du mois en cours.
+  return (arrivee || formatDateLocal(new Date()).slice(0, 8) + "01") <= fin;
 }
 
 async function chargerDonneesSemaine() {
@@ -289,8 +345,7 @@ function chargerRecapMensuelAdmin() {
     entries = entries.filter(([empKey, empItem]) => {
       const empName = extractEmpName(empItem);
       if (!empName) return false;
-      const dateFin = planningGlobal.finEmploye?.[metier]?.[empName] || planningGlobal.finEmploye?.[empName];
-      return !dateFin || dateFin >= toLocalISO(firstDayOfMonth);
+      return estPresent(metier, empName, empKey, toLocalISO(firstDayOfMonth), toLocalISO(lastDayOfMonth));
     });
 
     if (entries.length === 0) return;
@@ -346,6 +401,10 @@ function chargerRecapMensuelAdmin() {
     });
   });
 
+  if (!bodyHTML) {
+    bodyHTML = `<tr><td class="td-vide" colspan="${totalJoursMois + 2}" style="padding:22px; text-align:center;">Aucun salarié sur ce mois.</td></tr>`;
+  }
+
   tableContainer.innerHTML = `
     <thead>
       <tr>
@@ -382,8 +441,7 @@ function genererDashboard(feuillesHeures, lundiKey) {
       const emp = extractEmpName(empItem);
       if (!emp) return;
 
-      const dateFin = planningGlobal.finEmploye?.[metier]?.[emp] || planningGlobal.finEmploye?.[emp];
-      if (!dateFin || dateFin >= lundiKey) {
+      if (estPresent(metier, emp, empKey, lundiKey, finDeSemaine(lundiKey))) {
         listNames.push({ key: empKey, name: emp, item: empItem });
       }
     });
@@ -466,8 +524,7 @@ function genererDetails(feuillesHeures, lundiKey) {
     entries.forEach(([empKey, item]) => {
       const e = extractEmpName(item);
       if (!e) return;
-      const dateFin = planningGlobal.finEmploye?.[metier]?.[e] || planningGlobal.finEmploye?.[e];
-      if (!dateFin || dateFin >= lundiKey) {
+      if (estPresent(metier, e, empKey, lundiKey, finDeSemaine(lundiKey))) {
         tousLesEmployesActifs.push({ empKey, emp: e, metier, item });
       }
     });
@@ -611,6 +668,14 @@ window.addEventListener("afterprint", () => {
 const prevMonthBtn = document.getElementById("prevMonthBtn");
 const nextMonthBtn = document.getElementById("nextMonthBtn");
 
+const labelMoisBtn = document.getElementById("currentMonthLabel");
+if (labelMoisBtn) {
+  choixMois(labelMoisBtn, () => moisAfficheDate, (annee, mois) => {
+    moisAfficheDate = new Date(annee, mois, 1);
+    chargerRecapMensuelAdmin();
+  });
+}
+
 if (prevMonthBtn) {
   prevMonthBtn.addEventListener("click", () => {
     moisAfficheDate.setDate(1);
@@ -632,6 +697,9 @@ document.querySelectorAll(".tab-btn").forEach(btn => {
   btn.addEventListener("click", () => {
     document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b === btn));
     document.querySelectorAll(".tab-panel").forEach(p => { p.hidden = (p.id !== "tab-" + btn.dataset.tab); });
+    // Le titre de la page suit l'onglet ouvert
+    const titre = document.querySelector(".titre-admin");
+    if (titre) titre.textContent = [...btn.childNodes].filter(n => n.nodeType === 3).map(n => n.data).join("").trim();
   });
 });
 
@@ -666,12 +734,18 @@ function dateHeureFR(s) {
   return d.toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" });
 }
 
+const initiales = s => String(s || "?").trim().slice(0, 2);
+const heuresBI = l => (Math.round(l.reduce((s, bi) => s + (parseFloat(String(bi.heures ?? "").replace(",", ".")) || 0), 0) * 100) / 100).toLocaleString("fr-FR") + " h";
+const nombre = (n, mot) => `${n} ${mot}${n > 1 ? "s" : ""}`;
+
 function afficherBI() {
   if (!biListe) return;
 
+  // Du plus récent au plus ancien, rangés par mois d'intervention
+  const quand = bi => { const d = new Date(bi.dateIntervention || NaN); return isNaN(d) ? null : d; };
   const tous = Object.values(bonsInterventionGlobal)
     .filter(Boolean)
-    .sort((a, b) => String(b.numero).localeCompare(String(a.numero)));
+    .sort((a, b) => (quand(b)?.getTime() || 0) - (quand(a)?.getTime() || 0) || String(b.numero).localeCompare(String(a.numero)));
 
   if (biCount) biCount.textContent = tous.length ? `(${tous.length})` : "";
 
@@ -681,30 +755,33 @@ function afficherBI() {
       .some(v => String(v || "").toLowerCase().includes(q))
   );
 
-  const rows = liste.length
-    ? liste.map(bi => `
-        <tr>
-          <td class="bi-num">${escHTML(bi.numero)}</td>
-          <td>${escHTML(dateHeureFR(bi.dateIntervention))}</td>
-          <td><b>${escHTML(bi.client)}</b></td>
-          <td>${escHTML(bi.adresse)}</td>
-          <td>${escHTML(bi.intervenant)}</td>
-          <td class="text-center">${escHTML(bi.heures)} h</td>
-          <td class="bi-actions-cell">
-            <button type="button" class="bi-open" data-num="${escHTML(bi.numero)}">Voir</button>
-            <button type="button" class="bi-delete" data-num="${escHTML(bi.numero)}" title="Supprimer ce BI">🗑️</button>
-          </td>
-        </tr>`).join("")
-    : `<tr><td colspan="7" class="bi-empty">${tous.length ? "Aucun résultat." : "Aucun bon d'intervention enregistré pour le moment."}</td></tr>`;
+  const compte = document.getElementById("bi-compte");
+  if (compte) compte.textContent = liste.length ? `${liste.length} bon${liste.length > 1 ? "s" : ""}, ${heuresBI(liste)}` : tous.length ? "Aucun résultat." : "Aucun bon d'intervention enregistré pour le moment.";
 
-  biListe.innerHTML = `
-    <thead>
-      <tr>
-        <th>N°</th><th>Intervention</th><th>Client</th><th>Adresse</th>
-        <th>Intervenant</th><th class="text-center">Heures</th><th>Actions</th>
-      </tr>
-    </thead>
-    <tbody>${rows}</tbody>`;
+  const groupes = new Map();
+  liste.forEach(bi => {
+    const mois = quand(bi)?.toLocaleDateString("fr-FR", { month: "long", year: "numeric" }) || "Sans date";
+    if (!groupes.has(mois)) groupes.set(mois, []);
+    groupes.get(mois).push(bi);
+  });
+
+  let i = 0;
+  biListe.innerHTML = [...groupes].map(([mois, bons]) => `
+    <h3 class="ad-groupe"><span>${escHTML(mois)}</span><small>${nombre(bons.length, "bon")}, ${heuresBI(bons)}</small></h3>
+    ${bons.map(bi => {
+      const d = quand(bi);
+      return `<article class="bi-ligne" data-num="${escHTML(bi.numero)}" style="--i:${Math.min(i++, 14)}">
+        <time class="bi-date" title="${escHTML(dateHeureFR(bi.dateIntervention))}">${d ? `<b>${d.getDate()}</b>${d.toLocaleDateString("fr-FR", { month: "short" })}` : "<b>?</b>"}</time>
+        <div class="bi-client"><strong>${escHTML(bi.client) || "Client non précisé"}</strong><span>${escHTML(bi.adresse || bi.motif)}</span></div>
+        <div class="bi-par">${escHTML(bi.intervenant)}</div>
+        <span class="bi-num">N° ${escHTML(bi.numero)}</span>
+        <b class="bi-h">${escHTML(bi.heures || 0)} h</b>
+        <div class="bi-boutons">
+          <button type="button" class="bi-open" data-num="${escHTML(bi.numero)}" aria-label="Voir le bon n° ${escHTML(bi.numero)}">Voir</button>
+          <button type="button" class="bi-delete" data-num="${escHTML(bi.numero)}" title="Supprimer ce BI">🗑️</button>
+        </div>
+      </article>`;
+    }).join("")}`).join("");
 }
 
 function ouvrirBI(numero) {
@@ -765,11 +842,12 @@ if (biSearch) biSearch.addEventListener("input", afficherBI);
 
 if (biListe) {
   biListe.addEventListener("click", (e) => {
-    const btnOpen = e.target.closest(".bi-open");
     const btnDelete = e.target.closest(".bi-delete");
 
-    if (btnOpen) {
-      ouvrirBI(btnOpen.dataset.num);
+    // Un clic n'importe où sur la ligne ouvre le bon
+    const ligne = btnDelete ? null : e.target.closest(".bi-ligne");
+    if (ligne) {
+      ouvrirBI(ligne.dataset.num);
     }
 
     if (btnDelete) {
@@ -814,6 +892,18 @@ function genererPin4() {
 }
 
 // Affiche les employés dans l'onglet Accès employés
+const NOM_METIER = { electricite: "Électricité", plomberie: "Plomberie", menuiserie: "Menuiserie", peinture: "Peinture", maconnerie: "Maçonnerie" };
+let filtrePin = "tous";
+
+// Petit message en bas de l'écran, qui disparaît tout seul
+function avis(texte) {
+  document.querySelector(".ad-avis")?.remove();
+  const a = document.createElement("div");
+  a.className = "ad-avis"; a.setAttribute("role", "status"); a.textContent = texte;
+  document.body.appendChild(a);
+  setTimeout(() => a.remove(), 3200);
+}
+
 function afficherAccesEmployes() {
   if (!accessList) return;
 
@@ -823,7 +913,7 @@ function afficherAccesEmployes() {
 
   const aujourdHui = formatDateLocal(new Date());
 
-  const salaries = [];
+  let salaries = [];
 
   // Récupération des employés déjà présents dans Firebase
   for (const [metier, groupe] of Object.entries(employesParMetier)) {
@@ -844,7 +934,7 @@ function afficherAccesEmployes() {
       // Recherche par nom ou métier
       if (
         recherche &&
-        !`${metier} ${nom}`
+        !`${metier} ${NOM_METIER[metier] || ""} ${nom}`
           .toLocaleLowerCase("fr")
           .includes(recherche)
       ) {
@@ -865,6 +955,13 @@ function afficherAccesEmployes() {
       a.nom.localeCompare(b.nom, "fr")
   );
 
+  // Filtre avec PIN / sans PIN
+  const pinDe = s => codesPinEmployes[s.metier]?.[s.nom]?.pin || "";
+  const sans = salaries.filter(s => !pinDe(s)).length;
+  const compte = document.getElementById("access-compte");
+  if (compte) compte.textContent = `${nombre(salaries.length, "salarié")}, ${sans ? `${sans} sans PIN` : "tous ont un PIN"}`;
+  if (filtrePin !== "tous") salaries = salaries.filter(s => !!pinDe(s) === (filtrePin === "avec"));
+
   accessList.replaceChildren();
 
   if (!salaries.length) {
@@ -877,9 +974,22 @@ function afficherAccesEmployes() {
   }
 
   // Création d'une ligne pour chaque employé
+  let groupe = null, rang = 0;
   for (const salarie of salaries) {
+    if (salarie.metier !== groupe) {
+      groupe = salarie.metier;
+      const titre = document.createElement("h3");
+      titre.className = "ad-groupe";
+      titre.textContent = NOM_METIER[groupe] || groupe;
+      accessList.appendChild(titre);
+    }
     const ligne = document.createElement("div");
     ligne.className = "access-row";
+    ligne.style.setProperty("--i", Math.min(rang++, 14));
+
+    const rond = document.createElement("i");
+    rond.className = "ad-rond";
+    rond.textContent = initiales(salarie.nom);
 
     // Identité de l'employé
     const identite = document.createElement("div");
@@ -887,20 +997,17 @@ function afficherAccesEmployes() {
     const nom = document.createElement("strong");
     nom.textContent = salarie.nom;
 
-    const metier = document.createElement("small");
-    metier.textContent = salarie.metier;
+    const etat = document.createElement("small");
+    etat.className = "ad-etat " + (pinDe(salarie) ? "ok" : "manque");
+    etat.textContent = pinDe(salarie) ? "PIN actif" : "Sans PIN";
 
-    identite.append(nom, metier);
+    identite.className = "access-qui";
+    identite.append(nom, etat);
 
     // Zone des boutons
     const zone = document.createElement("div");
 
-    zone.style.cssText = `
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 8px;
-    `;
+    zone.className = "access-actions";
 
     // Champ PIN
     const input = document.createElement("input");
@@ -914,14 +1021,9 @@ function afficherAccesEmployes() {
 
     input.setAttribute(
       "aria-label",
-      `PIN de ${salarie.nom} (simulation)`
+      `PIN de ${salarie.nom}`
     );
 
-    input.style.cssText = `
-      width: 155px;
-      max-width: 100%;
-      padding: 9px;
-    `;
 
     // Autoriser uniquement les chiffres
     input.addEventListener("input", () => {
@@ -963,7 +1065,7 @@ function afficherAccesEmployes() {
           if (s?.metier === salarie.metier && s?.employe === salarie.nom) maj[`sessions/${uid}`] = null;
         }
         await update(ref(db), maj);
-        alert(`PIN enregistré pour ${salarie.nom}.`);
+        avis(`PIN enregistré pour ${salarie.nom}.`);
       } catch (err) {
         alert("Erreur Firebase : " + err.message);
       } finally {
@@ -974,7 +1076,7 @@ function afficherAccesEmployes() {
     // Assemblage
     zone.append(input, generer, preparer);
 
-    ligne.append(identite, zone);
+    ligne.append(rond, identite, zone);
 
     accessList.appendChild(ligne);
   }
@@ -985,3 +1087,9 @@ accessSearch?.addEventListener(
   "input",
   afficherAccesEmployes
 );
+
+document.querySelectorAll("[data-pin]").forEach(b => b.addEventListener("click", () => {
+  filtrePin = b.dataset.pin;
+  document.querySelectorAll("[data-pin]").forEach(x => { x.classList.toggle("active", x === b); x.setAttribute("aria-pressed", x === b); });
+  afficherAccesEmployes();
+}));
